@@ -1,0 +1,158 @@
+// Prisma Schema - Heijmans OT Security Platform
+// Generated from ARCHITECTURE.md
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  lead
+  engineer
+}
+
+enum ProjectStatus {
+  draft
+  active
+  complete
+}
+
+enum ParseStatus {
+  pending
+  processing
+  done
+  failed
+}
+
+enum AgentType {
+  nis2
+  iec62443
+  bestek
+  gap
+}
+
+enum AnalysisStatus {
+  queued
+  running
+  done
+  failed
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  role          UserRole  @default(engineer)
+  azureOid      String?   @unique
+  passwordHash  String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  projects      Project[]
+  auditLogs     AuditLog[]
+  
+  @@index([email])
+}
+
+model Project {
+  id            String        @id @default(cuid())
+  userId        String
+  name          String
+  client        String
+  status        ProjectStatus @default(draft)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents     Document[]
+  analyses      Analysis[]
+  chatMessages  ChatMessage[]
+  sbddDocuments SbddDocument[]
+  
+  @@index([userId])
+  @@index([status])
+}
+
+model Document {
+  id            String      @id @default(cuid())
+  projectId     String
+  filename      String
+  filepath      String
+  filetype      String
+  filesize      Int
+  uploadedAt    DateTime    @default(now())
+  parseStatus   ParseStatus @default(pending)
+  parsedText    String?     @db.Text
+  
+  project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  @@index([projectId])
+  @@index([parseStatus])
+}
+
+model Analysis {
+  id            String          @id @default(cuid())
+  projectId     String
+  agentType     AgentType
+  status        AnalysisStatus  @default(queued)
+  resultJson    String?         @db.Text
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime        @default(now())
+  
+  project       Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  @@index([projectId])
+  @@index([agentType])
+  @@index([status])
+}
+
+model ChatMessage {
+  id            String    @id @default(cuid())
+  projectId     String
+  role          String    // "user" | "assistant"
+  content       String    @db.Text
+  agentContext  String?   @db.Text // JSON: which agent, what context
+  createdAt     DateTime  @default(now())
+  
+  project       Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  @@index([projectId])
+  @@index([createdAt])
+}
+
+model SbddDocument {
+  id              String    @id @default(cuid())
+  projectId       String
+  version         Int       @default(1)
+  markdownContent String    @db.Text
+  generatedAt     DateTime  @default(now())
+  
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  @@index([projectId])
+  @@index([version])
+}
+
+model AuditLog {
+  id            String    @id @default(cuid())
+  userId        String?
+  action        String
+  resourceType  String
+  resourceId    String?
+  metadata      String?   @db.Text // JSON
+  ipAddress     String?
+  createdAt     DateTime  @default(now())
+  
+  user          User?     @relation(fields: [userId], references: [id])
+  
+  @@index([userId])
+  @@index([action])
+  @@index([resourceType])
+  @@index([createdAt])
+}
